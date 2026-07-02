@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bit Trekkers</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      overflow: hidden;
+      font-family: 'Courier New', monospace;
+    }
+
+    /* ── Game container ──────────────────────────────────────
+       Wraps the canvas and all HUD elements together.
+       position: relative lets us absolutely position HUD
+       elements on top of the canvas.
+    ─────────────────────────────────────────────────────── */
+    #game {
+      position: relative;
+      width: 800px;
+      height: 800px;
+    }
+
+    /* ── WebGL canvas ────────────────────────────────────────
+       This is the only thing WebGL draws into.
+       All geometry, colours, and animations happen here.
+    ─────────────────────────────────────────────────────── */
+    #canvas {
+      display: block;
+      width: 800px;
+      height: 800px;
+    }
+
+    /* ── HUD overlay ─────────────────────────────────────────
+       A transparent div sitting on top of the canvas.
+       We use regular HTML/CSS for text — much simpler than
+       trying to render text in WebGL.
+       pointer-events: none means clicks pass through to canvas.
+    ─────────────────────────────────────────────────────── */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      color: #7fffd4;  /* aquamarine — our UI accent colour */
+    }
+
+    /* ── Top bar ─────────────────────────────────────────── */
+    #top-bar {
+      position: absolute;
+      top: 16px;
+      left: 0;
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 20px;
+      font-size: 11px;
+      letter-spacing: 2px;
+      opacity: 0.8;
+    }
+
+    /* ── Region name — centre top ────────────────────────── */
+    #region-name {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      letter-spacing: 4px;
+      opacity: 0.6;
+    }
+
+    /* ── Scan log — bottom left ──────────────────────────── */
+    #scan-log {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      font-size: 10px;
+      letter-spacing: 1px;
+      line-height: 1.8;
+      opacity: 0.7;
+      max-width: 280px;
+    }
+
+    #scan-log .log-title {
+      letter-spacing: 3px;
+      margin-bottom: 6px;
+      opacity: 0.5;
+      font-size: 9px;
+    }
+
+    .log-entry {
+      color: #7fffd4;
+      opacity: 0;
+      transition: opacity 0.5s;
+    }
+
+    .log-entry.visible {
+      opacity: 1;
+    }
+
+    /* ── Coordinates — bottom right ──────────────────────── */
+    #coords {
+      position: absolute;
+      bottom: 20px;
+      right: 20px;
+      font-size: 10px;
+      letter-spacing: 2px;
+      opacity: 0.5;
+      text-align: right;
+      line-height: 1.8;
+    }
+
+    /* ── Objective indicator — top right ─────────────────── */
+    #objective {
+      position: absolute;
+      top: 40px;
+      right: 20px;
+      font-size: 10px;
+      letter-spacing: 2px;
+      opacity: 0.6;
+      text-align: right;
+      line-height: 1.8;
+    }
+
+    /* ── Start / death overlay ───────────────────────────── */
+    #overlay {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.75);
+      pointer-events: none;
+    }
+
+    #overlay h1 {
+      font-size: 28px;
+      letter-spacing: 8px;
+      color: #7fffd4;
+      margin-bottom: 16px;
+    }
+
+    #overlay p {
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: #555;
+    }
+
+    #overlay.hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="game">
+
+    <!-- WebGL renders into this canvas -->
+    <canvas id="canvas" width="800" height="800"></canvas>
+
+    <!-- HUD sits on top, pointer events pass through -->
+    <div id="hud">
+
+      <div id="top-bar">
+        <span id="scan-count">SCANS: 0</span>
+        <span id="region-name">VOID SECTOR</span>
+        <span id="score">SCORE: 0</span>
+      </div>
+
+      <div id="objective">
+        <div style="opacity:0.4; font-size:9px; letter-spacing:3px; margin-bottom:4px">OBJECTIVE</div>
+        <div id="objective-text">LOCATE SIGNAL</div>
+        <div id="objective-dist" style="opacity:0.4; margin-top:2px"></div>
+      </div>
+
+      <div id="scan-log">
+        <div class="log-title">SCAN LOG</div>
+        <!-- Log entries injected by main.js -->
+      </div>
+
+      <div id="coords">
+        <div id="coord-x">X: 0000</div>
+        <div id="coord-y">Y: 0000</div>
+        <div id="vessel-type" style="margin-top:4px; opacity:0.3">VESSEL: SCOUT</div>
+      </div>
+
+    </div>
+
+    <!-- Start screen — hidden once game begins -->
+    <div id="overlay">
+      <h1>BIT TREKKERS</h1>
+      <p>CLICK TO SET COURSE &nbsp;·&nbsp; SPACE TO SCAN</p>
+    </div>
+
+  </div>
+
+  <!--
+    type="module" enables ES6 imports/exports.
+    This means each JS file can export what it needs
+    and import only what it uses — clean separation.
+    Requires Live Server (or any local server) to work.
+  -->
+  <script type="module" src="main.js"></script>
+
+</body>
+</html>
